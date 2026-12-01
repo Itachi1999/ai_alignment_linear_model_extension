@@ -1,48 +1,157 @@
 # src/ai_alignment_linear_model_extension/models/voter.py
 
 from dataclasses import dataclass, field
-from typing import Dict
+from typing import TypeAlias
+
+
+AlternativeId: TypeAlias = int | str
+RankingTier: TypeAlias = tuple[AlternativeId, ...]
+Ranking: TypeAlias = tuple[RankingTier, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class Voter:
-    """Represents a voter with a complete ranking of alternatives."""
+    """
+    Represents a voter with a complete weak ranking of alternatives.
+
+    A ranking consists of ordered tiers, with:
+        - Earlier tiers preferred over later tiers.
+        - Alternatives within the same tier considered tied.
+
+    Strict rankings are also supported.
+    """
 
     id: int | str
-    ranking: tuple[int | str, ...]
-    _rank_lookup: Dict[int | str, int] = field(
+    ranking: tuple[AlternativeId, ...] | Ranking
+
+    _rank_lookup: dict[AlternativeId, int] = field(
         init=False,
         repr=False,
         compare=False,
     )
 
     def __post_init__(self) -> None:
-        if len(self.ranking) == 0:
+
+        if not self.ranking:
             raise ValueError("Ranking cannot be empty.")
 
-        if len(set(self.ranking)) != len(self.ranking):
-            raise ValueError("Ranking contains duplicate alternatives.")
+        # Support both strict and weak rankings.
+        first_element = self.ranking[0]
 
+        if isinstance(first_element, (tuple, list)):
+            # Weak ranking: tuple of ranking tiers.
+            tiers = tuple(
+                tuple(tier) for tier in self.ranking
+            )
+
+            if any(not tier for tier in tiers):
+                raise ValueError("Ranking cannot contain empty tiers.")
+
+            if any(
+                not isinstance(alternative, (int, str))
+                for tier in tiers
+                for alternative in tier
+            ):
+                raise ValueError("Invalid alternative ID.")
+
+        else:
+            # Strict ranking: convert each alternative into a singleton tier.
+            if any(
+                not isinstance(alternative, (int, str))
+                for alternative in self.ranking
+            ):
+                raise ValueError("Invalid alternative ID.")
+
+            tiers = tuple(
+                (alternative,)
+                for alternative in self.ranking
+            )
+
+        # Flatten the tiers for validation.
+        alternatives = [
+            alternative
+            for tier in tiers
+            for alternative in tier
+        ]
+
+        if len(set(alternatives)) != len(alternatives):
+            raise ValueError(
+                "Ranking contains duplicate alternatives."
+            )
+
+        # Normalize the ranking representation.
+        object.__setattr__(self, "ranking", tiers)
+
+        # Map every alternative to its tier position.
         object.__setattr__(
             self,
             "_rank_lookup",
             {
                 alternative: position
-                for position, alternative in enumerate(self.ranking)
+                for position, tier in enumerate(tiers)
+                for alternative in tier
             },
         )
 
     @property
     def num_alternatives(self) -> int:
+        return sum(len(tier) for tier in self.ranking)
+
+    @property
+    def num_tiers(self) -> int:
         return len(self.ranking)
 
-    def prefers(self, a: int, b: int) -> bool:
-        """Return True iff this voter prefers a over b."""
+    def prefers(
+        self,
+        a: AlternativeId,
+        b: AlternativeId,
+    ) -> bool:
+        """
+        Return True iff a is strictly preferred to b.
+
+        Returns False when a and b are tied.
+        """
         return self._rank_lookup[a] < self._rank_lookup[b]
 
-    def rank_of(self, alternative: int) -> int:
-        """Return the position of an alternative in the ranking (0 = best)."""
+    def tied(
+        self,
+        a: AlternativeId,
+        b: AlternativeId,
+    ) -> bool:
+        """Return True iff a and b belong to the same tier."""
+        return self._rank_lookup[a] == self._rank_lookup[b]
+
+    def rank_of(self, alternative: AlternativeId) -> int:
+        """
+        Return the tier position of an alternative (0 = best).
+
+        Tied alternatives receive the same rank.
+        """
         return self._rank_lookup[alternative]
+
+    def compare(
+        self,
+        a: AlternativeId,
+        b: AlternativeId,
+    ) -> int:
+        """
+        Compare two alternatives.
+
+        Returns:
+            -1: a is preferred to b.
+             0: a and b are tied.
+             1: b is preferred to a.
+        """
+        rank_a = self._rank_lookup[a]
+        rank_b = self._rank_lookup[b]
+
+        if rank_a < rank_b:
+            return -1
+
+        if rank_a > rank_b:
+            return 1
+
+        return 0
 
     def __str__(self) -> str:
         return (

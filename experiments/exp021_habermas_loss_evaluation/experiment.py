@@ -175,17 +175,17 @@ class Habermas100QuestionsLP(BaseExperiment):
         timers.append(timer.result)
         logging.info(f"BTL Model FItting TIme: {timer.result.elapsed_time:.6f} seconds and Convergence: {btl_linear_result.converged}, Iterations: {btl_linear_result.iterations}, Final Log-Likelihood: {btl_linear_result.log_likelihood}")
         
-        # with Timer("Hinge Model Fitting") as timer:
-        #     hinge_model = HingePartialLinearModel(
-        #         elections=self._training_election_list,
-        #         marginal_matrices=self._training_marginal_matrix_list,
-        #         margin = self._cfg.optimization.eta,
-        #     )
-        #     hinge_linear_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
-        # timers.append(timer.result)
+        with Timer("Hinge Model Fitting") as timer:
+            hinge_model = HingePartialLinearModel(
+                elections=self._training_election_list,
+                marginal_matrices=self._training_marginal_matrix_list,
+                margin = self._cfg.optimization.eta,
+            )
+            hinge_linear_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
+        timers.append(timer.result)
         
         # logging.info(f"BTL Convergence: {btl_linear_result.converged}, Iterations: {btl_linear_result.iterations}, Final Log-Likelihood: {btl_linear_result.log_likelihood}")
-        # logging.info(f"Hinge Elapsed Time: {timer.result.elapsed_time:.6f} seconds and Convergence: {hinge_linear_result.converged}, Iterations: {hinge_linear_result.iterations}, Final Log-Likelihood: {hinge_linear_result.log_likelihood}")
+        logging.info(f"Hinge Elapsed Time: {timer.result.elapsed_time:.6f} seconds and Convergence: {hinge_linear_result.converged}, Iterations: {hinge_linear_result.iterations}, Final Log-Likelihood: {hinge_linear_result.log_likelihood}")
         
         # Evaluation of the models on the training data
         # with Timer("Old Train LP Evaluation") as timer:
@@ -214,13 +214,13 @@ class Habermas100QuestionsLP(BaseExperiment):
             )
         timers.append(timer.result)
         
-        # with Timer("Hinge Train Evaluation") as timer:
-        #     hinge_training_evaluation = self._btl_evaluator.evaluate(
-        #         training_combined_dag,
-        #         hinge_linear_result,
-        #         testing=False,
-        #     )
-        # timers.append(timer.result)
+        with Timer("Hinge Train Evaluation") as timer:
+            hinge_training_evaluation = self._btl_evaluator.evaluate(
+                training_combined_dag,
+                hinge_linear_result,
+                testing=False,
+            )
+        timers.append(timer.result)
 
         training_trial_result = TrialResult(
             trial=trial,
@@ -230,7 +230,7 @@ class Habermas100QuestionsLP(BaseExperiment):
                 # ModelType.EPSILON_LP: old_training_evaluation,
                 ModelType.LP3_LOSS: new_training_evaluation,
                 ModelType.BTL_LINEAR: btl_training_evaluation,
-                # ModelType.LINEAR_HINGE: hinge_training_evaluation,
+                ModelType.LINEAR_HINGE: hinge_training_evaluation,
             },
             fas_size=len(training_fas_result.removed_edges),
             timers=tuple(timers),
@@ -296,14 +296,14 @@ class Habermas100QuestionsLP(BaseExperiment):
             )
         timers.append(timer.result)
         
-        # with Timer("BTL Test Evaluation") as timer:
-        #     hinge_testing_evaluation = self._btl_evaluator.evaluate(
-        #         testing_combined_dag,
-        #         hinge_linear_result,
-        #         testing=True,
-        #         alternatives=self.testing_alternatives
-        #     )
-        # timers.append(timer.result)
+        with Timer("Hinge Test Evaluation") as timer:
+            hinge_testing_evaluation = self._btl_evaluator.evaluate(
+                testing_combined_dag,
+                hinge_linear_result,
+                testing=True,
+                alternatives=self.testing_alternatives
+            )
+        timers.append(timer.result)
         
         testing_trial_result = TrialResult(
             trial=trial,
@@ -313,7 +313,7 @@ class Habermas100QuestionsLP(BaseExperiment):
                 # ModelType.EPSILON_LP: old_testing_evaluation,
                 ModelType.LP3_LOSS: new_testing_evaluation,
                 ModelType.BTL_LINEAR: btl_testing_evaluation,
-                # ModelType.LINEAR_HINGE: hinge_testing_evaluation,
+                ModelType.LINEAR_HINGE: hinge_testing_evaluation,
             },
             fas_size=len(testing_fas_result.removed_edges),
             timers=tuple(timers),
@@ -351,7 +351,7 @@ class Habermas100QuestionsLP(BaseExperiment):
     def extract_summary(self, trials: list[TrialResult]) -> ExperimentResult:
         statistics:dict[ModelType, ExperimentStatistics] = {}
         if len(trials) <= 1:
-            for model in [ModelType.LP3_LOSS, ModelType.BTL_LINEAR]:
+            for model in [ModelType.LP3_LOSS, ModelType.BTL_LINEAR, ModelType.LINEAR_HINGE]:
                 only_trail_eval = trials[0].evaluation_result[model]
                 statistics[model] =  ExperimentStatistics(
                     num_trials=len(trials),
@@ -392,7 +392,7 @@ class Habermas100QuestionsLP(BaseExperiment):
                     std_z_support_percentage=0 if only_trail_eval.z_support_percentage else None,    
                     )
         else:
-            for model in [ModelType.LP3_LOSS, ModelType.BTL_LINEAR]:
+            for model in [ModelType.LP3_LOSS, ModelType.BTL_LINEAR, ModelType.LINEAR_HINGE]:
                 objectives = [
                     trial.evaluation_result[model].objective_value 
                     for trial in trials
