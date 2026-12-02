@@ -175,12 +175,14 @@ class MarginalMatrixBuilder:
                     if voter.prefers(a, b):
                         matrix[ia, ib] += 1
 
-                    elif voter.prefers(b, a):
+                    else:
                         matrix[ib, ia] += 1
+                    # elif voter.prefers(b, a):
+                    #     matrix[ib, ia] += 1
                     
-                    elif voter.tied(a,b):
-                        matrix[ia, ib] += 0
-                        matrix[ib, ia] += 0
+                    # elif voter.tied(a,b):
+                    #     matrix[ia, ib] += 0
+                    #     matrix[ib, ia] += 0
 
         # Normalize
 

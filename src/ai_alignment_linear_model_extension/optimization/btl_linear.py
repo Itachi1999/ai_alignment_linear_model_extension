@@ -219,6 +219,7 @@ class BTLPartialLinearModel:
         self,
         elections: tuple[Election, ...],
         marginal_matrices: tuple[MarginalMatrix, ...],
+        kappa: float = 1e-3
     ) -> None:
         if len(elections) != len(marginal_matrices):
             raise ValueError(
@@ -243,7 +244,7 @@ class BTLPartialLinearModel:
 
         self.elections = elections
         self.marginal_matrices = marginal_matrices
-
+        self._kappa = kappa
         self.theta = np.zeros(
             self.dimension,
             dtype=float,
@@ -374,7 +375,7 @@ class BTLPartialLinearModel:
         #         "ftol": tol,
         #     },
         # )
-        reg_strength: float = 1e-3
+        reg_strength: float = self._kappa
         X_train, y_train, sample_weights = self.build_pairwise_data()
         total_weight = np.sum(sample_weights)
         def objective_and_gradient(theta):

@@ -112,7 +112,6 @@ class ExperimentRunner:
 
 
 class ExperimentLogger:
-
     def save(
         self,
         result: ExperimentResult | ParameterSweepResult,

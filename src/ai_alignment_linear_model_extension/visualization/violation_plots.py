@@ -546,7 +546,7 @@ class ViolationPlots:
             figure,
         )
 
-    def plot_trial_summary(self, confidence_level: float=0.95) -> Figure:
+    def plot_trial_summary(self, confidence_level: float=0.95, epsilon_needed: bool = True) -> Figure:
         result = self._require_single()
         sns.set_theme(
             context="paper",
@@ -603,21 +603,22 @@ class ViolationPlots:
                 legend.remove()
 
                 # epsilon panel
-        epsilon_df = self._create_epsilon_dataframe(result)
 
         ax = axes[1, 1]
+        if epsilon_needed:
+            epsilon_df = self._create_epsilon_dataframe(result)
 
-        sns.lineplot(
-            data=epsilon_df,
-            x="trial",
-            y="value",
-            hue="model",
-            marker="o",
-            linewidth=2.0,
-            markersize=4.5,
-            errorbar=("ci", confidence_level * 100),
-            ax=ax,
-        )
+            sns.lineplot(
+                data=epsilon_df,
+                x="trial",
+                y="value",
+                hue="model",
+                marker="o",
+                linewidth=2.0,
+                markersize=4.5,
+                errorbar=("ci", confidence_level * 100),
+                ax=ax,
+            )
 
         ax.set_title(r"Candidate-level repair")
         ax.set_xlabel(ParameterNameMapping.TRIAL.label)
