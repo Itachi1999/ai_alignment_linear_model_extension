@@ -58,7 +58,7 @@ def main():
             ),
             device="cpu",  # Change to "cpu" if necessary.
             # None uses the model's default maximum sequence length.
-            max_seq_length=None,
+            max_seq_length=512,
         )
         summary = preprocessor.process()
 

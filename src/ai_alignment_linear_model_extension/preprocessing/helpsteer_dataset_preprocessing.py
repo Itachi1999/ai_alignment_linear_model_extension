@@ -59,7 +59,7 @@ class HelpSteerPreprocessor:
 
         self._embedding_model = None
         self.embedding_dimension = None
-
+        self.prompt_truncation_side = "right"
     # ---------------------------------------------------------
     # Main processing method
     # ---------------------------------------------------------
@@ -122,19 +122,18 @@ class HelpSteerPreprocessor:
                 device=self.device,
             )
 
+            self._tokenizer = self._embedding_model.tokenizer
+
+            # Check the underlying architecture's limits.
+            # architecture_limit = self._embedding_mode
+
             if self.max_seq_length is not None:
-                self._embedding_model.max_seq_length = (
-                    self.max_seq_length
-                )
+                self._embedding_model.max_seq_length = self.max_seq_length
 
-            self.embedding_dimension = (
-                self._embedding_model
-                .get_embedding_dimension()
-            )
+            self.embedding_dimension = self._embedding_model.get_embedding_dimension()
 
-            print(
-                f"Embedding dimension: "
-                f"{self.embedding_dimension}"
+            print(f"Embedding dimension: "
+                  f"{self.embedding_dimension}"
             )
 
             print(
@@ -156,9 +155,146 @@ class HelpSteerPreprocessor:
 
         return embedding.astype("float32").tolist()
 
+    def _get_token_statistics(self, text: str) -> dict:
+
+        encoded = self._tokenizer(
+            text,
+            add_special_tokens=True,
+            truncation=False,
+        )
+
+        total_tokens = len(encoded["input_ids"])
+        maximum_tokens = self._embedding_model.max_seq_length
+
+        return {
+            "input_tokens": total_tokens,
+            "tokens_retained": min(total_tokens, maximum_tokens),
+            "tokens_truncated": max(0, total_tokens - maximum_tokens),
+            "was_truncated": total_tokens > maximum_tokens,
+            "max_sequence_length": maximum_tokens,
+        }
+
     # ---------------------------------------------------------
     # Split processing
     # ---------------------------------------------------------
+    def _prepare_candidate_text(
+        self,
+        prompt: str,
+        response: str,
+    ) -> tuple[str, str, dict]:
+
+        max_length = self.max_seq_length
+
+        def compose_text(prompt_text: str) -> str: 
+            return (
+                f"Question: {prompt_text}\n\n"
+                f"Answer: {response}"
+            )
+
+        def count_tokens(text: str) -> int:
+            return len(
+                self._tokenizer(
+                    text,
+                    add_special_tokens=True,
+                    truncation=False,
+                )["input_ids"]
+            )
+
+        original_text = compose_text(prompt)
+
+        original_token_count = count_tokens(original_text)
+
+        prompt_token_ids = self._tokenizer.encode(
+            prompt,
+            add_special_tokens=False,
+        )
+
+        original_prompt_tokens = len(prompt_token_ids)
+
+        # No truncation necessary.
+        if original_token_count <= max_length:
+
+            return original_text, prompt, {
+                "input_tokens_before": original_token_count,
+                "input_tokens_after": original_token_count,
+                "original_prompt_tokens": original_prompt_tokens,
+                "retained_prompt_tokens": original_prompt_tokens,
+                "truncated_prompt_tokens": 0,
+                "was_prompt_truncated": False,
+                "max_sequence_length": max_length,
+            }
+
+        # Check whether the complete response can fit even
+        # when the prompt is removed entirely.
+        minimum_text = compose_text("")
+
+        if count_tokens(minimum_text) > max_length:
+            raise ValueError(
+                "Response itself exceeds the available token budget. "
+                f"Maximum sequence length: {max_length}."
+            )
+
+        def decode_prompt(num_tokens: int) -> str:
+
+            if num_tokens == 0:
+                return ""
+
+            if self.prompt_truncation_side == "right":
+                selected_tokens = prompt_token_ids[:num_tokens]
+            else:
+                selected_tokens = prompt_token_ids[-num_tokens:]
+
+            return self._tokenizer.decode(
+                selected_tokens,
+                skip_special_tokens=True,
+                clean_up_tokenization_spaces=False,
+            )
+
+        # Find the maximum number of prompt tokens that fit,
+        # while preserving the complete response.
+        low = 0
+        high = original_prompt_tokens
+        best_prompt = ""
+
+        while low <= high:
+
+            mid = (low + high) // 2
+
+            truncated_prompt = decode_prompt(mid)
+            candidate_text = compose_text(truncated_prompt)
+
+            token_count = count_tokens(candidate_text)
+
+            if token_count <= max_length:
+                best_prompt = truncated_prompt
+                low = mid + 1
+            else:
+                high = mid - 1
+
+        final_text = compose_text(best_prompt)
+        final_token_count = count_tokens(final_text)
+
+        retained_prompt_tokens = len(
+            self._tokenizer.encode(
+                best_prompt,
+                add_special_tokens=False,
+            )
+        )
+
+        return final_text, best_prompt, {
+            "input_tokens_before": original_token_count,
+            "input_tokens_after": final_token_count,
+            "original_prompt_tokens": original_prompt_tokens,
+            "retained_prompt_tokens": retained_prompt_tokens,
+            "truncated_prompt_tokens": max(
+                0,
+                original_prompt_tokens - retained_prompt_tokens,
+            ),
+            "was_prompt_truncated": True,
+            "max_sequence_length": max_length,
+        }
+
+
 
     def _process_split(
         self,
@@ -228,7 +364,11 @@ class HelpSteerPreprocessor:
         )
 
         total_candidates = 0
+        total_truncated_candidates = 0
+        total_prompt_tokens_removed = 0
 
+        maximum_original_input_tokens = 0
+        maximum_final_input_tokens = 0
         # Process one prompt at a time.
         for prompt, records in tqdm(
             groups.items(),
@@ -243,6 +383,27 @@ class HelpSteerPreprocessor:
             )
 
             prompt_id = prompt_data["prompt_id"]
+            token_stats = prompt_data["tokenization_statistics"]
+            total_candidates += len(records)
+
+            total_truncated_candidates += (
+                token_stats["num_truncated_candidates"]
+            )
+
+            total_prompt_tokens_removed += (
+                token_stats["total_prompt_tokens_removed"]
+            )
+
+            maximum_original_input_tokens = max(
+                maximum_original_input_tokens,
+                token_stats["maximum_original_input_tokens"],
+            )
+
+            maximum_final_input_tokens = max(
+                maximum_final_input_tokens,
+                token_stats["maximum_final_input_tokens"],
+            )
+
 
             output_file = split_path / f"{prompt_id}.json"
 
@@ -258,13 +419,25 @@ class HelpSteerPreprocessor:
                     ensure_ascii=False,
                 )
 
-            total_candidates += len(records)
+        truncation_percentage = (
+            100.0 * total_truncated_candidates / total_candidates
+            if total_candidates else 0.0
+        )
 
+        
         summary = {
             "num_prompts": len(groups),
             "num_candidates": total_candidates,
             "num_skipped_rows": skipped_rows,
             "num_json_files": len(groups),
+            "num_truncated_candidates": total_truncated_candidates,
+            "truncation_percentage": truncation_percentage,
+            "total_prompt_tokens_removed": total_prompt_tokens_removed,
+
+            "maximum_original_input_tokens": maximum_original_input_tokens,
+            "maximum_final_input_tokens": maximum_final_input_tokens,
+
+            "max_sequence_length": self.max_seq_length,
             "embedding_dimension": self.embedding_dimension,
         }
 
@@ -388,19 +561,23 @@ class HelpSteerPreprocessor:
 
             candidate_ids.append(candidate_id)
 
-            # Construct candidate text.
-            candidate_text = (
-                f"Question: {prompt}\n\n"
-                f"Answer: {response}"
+            # Prepare the text, truncating only the prompt if necessary.
+            candidate_text, embedding_prompt, token_stats = (
+                self._prepare_candidate_text(
+                    prompt=prompt,
+                    response=response,
+                )
             )
 
             alternatives[candidate_id] = candidate_text
 
-            # Store original response and ratings.
             alternative_metadata[candidate_id] = {
                 "response": response,
                 "scores": record["scores"],
                 "source_row_index": row_index,
+                "original_prompt": prompt,
+                "embedding_prompt": embedding_prompt,
+                "token_statistics": token_stats,
             }
 
             # Generate embedding for this candidate.
@@ -419,43 +596,61 @@ class HelpSteerPreprocessor:
             alternative_metadata,
         )
 
+        token_stats = [
+            metadata["token_statistics"]
+            for metadata in alternative_metadata.values()
+        ]
+
+        tokenization_summary = {
+            "num_candidates": len(token_stats),
+
+            "num_truncated_candidates": sum(
+                item["was_prompt_truncated"]
+                for item in token_stats
+            ),
+
+            "total_prompt_tokens_removed": sum(
+                item["truncated_prompt_tokens"]
+                for item in token_stats
+            ),
+
+            "maximum_original_input_tokens": max(
+                (item["input_tokens_before"] for item in token_stats),
+                default=0,
+            ),
+
+            "maximum_final_input_tokens": max(
+                (item["input_tokens_after"] for item in token_stats),
+                default=0,
+            ),
+
+            "max_sequence_length": self.max_seq_length,
+        }
+
         return {
             "dataset": self.dataset_name,
             "split": split_name,
-
             "prompt_id": prompt_id,
             "title": prompt,
             "prompt": prompt,
-
             "num_alternatives": len(candidate_ids),
             "num_criteria": len(self.CRITERIA),
-
             "criteria": list(self.CRITERIA),
-
             "rating_scale": {
                 "minimum": self.RATING_MIN,
                 "maximum": self.RATING_MAX,
                 "higher_is_better": True,
             },
-
             "candidate_ids": candidate_ids,
-
             "alternatives": alternatives,
-
             "alternative_metadata": alternative_metadata,
-
             "criterion_rankings": rankings,
-
             "pairwise_preferences": preferences,
-
             "pairwise_ties": ties,
-
             "criterion_statistics": statistics,
-
             "feature_model": self.embedding_model_name,
-
+            "tokenization_statistics": tokenization_summary,
             "feature_dimension": self.embedding_dimension,
-
             "alternative_feature_vectors": (
                 alternative_feature_vectors
             ),
