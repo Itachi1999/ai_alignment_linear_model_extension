@@ -7,8 +7,8 @@ seed: 42
 data:
   training_num_voters: 11
   testing_num_voters: 7
-  training_num_alternatives: 70
-  testing_num_alternatives: 50
+  training_num_alternatives: 100
+  testing_num_alternatives: 80
   dimension: 30
   mean: 0.0
   std: 1.0
@@ -17,7 +17,7 @@ optimization:
   eta: 1e-5
   lambda_: 10
   beta: 5.0
-  kappa: 10
+  kappa: 20
   tau: 1e-4
   solver: HIGHS
   max_iterations: 2000

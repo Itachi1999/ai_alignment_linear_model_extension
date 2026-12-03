@@ -30,6 +30,7 @@ from ai_alignment_linear_model_extension.optimization.btl_linear import BTLLinea
 from ai_alignment_linear_model_extension.optimization.hinge_linear import HingeLinearModel
 from ai_alignment_linear_model_extension.optimization.loss_function_implementation import LP3TrainableLossModel
 from ai_alignment_linear_model_extension.evaluation.loss_model_evaluator import LP3LossModelEvaluator
+from ai_alignment_linear_model_extension.evaluation.linear_model_evaluator import LinearModelEvaluator
 from ai_alignment_linear_model_extension.evaluation.BTL_model_evaluator import BTLModelEvaluator
 from ai_alignment_linear_model_extension.visualization.violation_plots import (
     ViolationPlots, ModelType, ParameterNameMapping
@@ -73,7 +74,7 @@ class AllModelsComparisonMallows(BaseExperiment):
             solver=self._cfg.optimization.solver,
         )
         self._graph_builder = PreferenceGraphBuilder()
-        # self._evaluator = LinearModelEvaluator()
+        self._evaluator = LinearModelEvaluator()
         self._loss_evaluator = LP3LossModelEvaluator()
         self._btl_evaluator = BTLModelEvaluator(eta = self._cfg.optimization.eta)
 

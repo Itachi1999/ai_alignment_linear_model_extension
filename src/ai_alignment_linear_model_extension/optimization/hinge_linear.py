@@ -22,16 +22,19 @@ class HingeLinearModel:
         election:Election,
         marginal_matrix:MarginalMatrix,
         margin:float,
+        tau: float = 1e-4,
+        kappa: float = 1e-3
         ) -> None:
         self.election = election
         self.marginal_matrix = marginal_matrix
         self.margin = margin
+        self.tau = tau
+        self.kappa = kappa
 
         self.theta = np.zeros(
             self.dimension,
             dtype=float,
         )
-
         self._features = {
             alternative.id: alternative.features
             for alternative in self.alternatives
@@ -127,7 +130,9 @@ class HingeLinearModel:
     def fit(
         self,
         max_iter: int = 1000,
-        tol: float = 1e-6
+        tol: float = 1e-6,
+        ftol: float = 1e-10,
+        gtol: float = 1e-6,
         ) -> BTLResult:
         
         # def optimization_loss(
@@ -152,63 +157,87 @@ class HingeLinearModel:
         #     },
         # )
         
-        X_train, y_train, sample_weights = self.build_pairwise_data()
+        X, y, sample_weights = self.build_pairwise_data()
         W = np.sum(sample_weights)
-        reg_strength = 1e-3
-        if self.margin <= 0 or reg_strength <= 0 or W <= 0:
-            raise ValueError("eta, reg_strength, and total weight must be positive.")
+        reg_strength = self.kappa
+        def objective_and_gradient(theta):
+            tau = self.tau
+            scores = X @ theta
 
-        C = 1.0 / (reg_strength * self.margin * W)
+            # Residual hinge margins
+            margins = self.margin - y * scores
 
-        classifier = LinearSVC(
-            penalty="l2",
-            loss="hinge",
-            dual=True,
-            C=C,
-            fit_intercept=False,
-            max_iter=max_iter,
-            tol=tol,
-            random_state=42,
-        )
-
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always", ConvergenceWarning)
-
-            classifier.fit(
-                X_train,
-                y_train,
-                sample_weight=sample_weights,
+            # Smooth hinge loss
+            softplus_loss = tau * np.logaddexp(
+                0.0, margins / tau
             )
 
-        converged = not any(
-            issubclass(w.category, ConvergenceWarning)
-            for w in caught
+            data_loss = np.dot(
+                sample_weights, softplus_loss
+            ) / W
+
+            regularization = (
+                0.5 * reg_strength * np.dot(theta, theta)
+            )
+
+            loss = data_loss + regularization
+
+            # Analytical gradient
+            coefficients = (
+                -sample_weights
+                * y
+                * expit(margins / tau)
+                / W
+            )
+
+            gradient = (
+                X.T @ coefficients
+                + reg_strength * theta
+            )
+
+            return loss, gradient
+
+
+        if self.margin <= 0 or reg_strength <= 0 or W <= 0:
+            raise ValueError("eta, reg_strength, and total weight must be positive.")
+        initial_theta = np.zeros(self.dimension, dtype=np.float64)
+
+        result = minimize(
+            fun=objective_and_gradient,
+            x0=initial_theta,
+            method="L-BFGS-B",
+            jac=True,
+            options={
+                "maxiter": max_iter,
+                "ftol": ftol,
+                "gtol": gtol,
+            },
         )
-        
-        self.theta = self.margin * np.asarray(
-            classifier.coef_.ravel(),
-            dtype=float,
-        ).copy()
-        
+
+        self.theta = result.x.copy()
         scores = {
-            alt.id: float(np.dot(self.theta, self._features[alt.id]))
-            for alt in self.alternatives
+            alternative_id: float(
+                self.theta @ features
+            )
+            for alternative_id, features in self._features.items()
         }
+        # Evaluate the original, non-smoothed hinge loss.
+        margins = self.margin - y * (X @ self.theta)
+        hinge_loss = np.dot(
+            sample_weights,
+            np.maximum(0.0, margins)
+        ) / W
 
-        margins = y_train * (X_train @ self.theta)
-
-        hinge_loss = (
-            np.sum(
-                sample_weights * np.maximum(0.0, self.margin - margins)
-            ) / W + reg_strength * np.sum(self.theta ** 2)
+        regularization_loss = (
+            0.5 * reg_strength * np.dot(self.theta, self.theta)
         )
 
         return BTLResult(
-            scores=scores.copy(),
-            log_likelihood=-float(hinge_loss),
-            converged= converged,
-            iterations=int(np.max(classifier.n_iter_)),
-            learned_theta=self.theta,
+            learned_theta = self.theta,
+            converged = bool(result.success),
+            log_likelihood = hinge_loss + regularization_loss,
+            scores = scores.copy(),
+            iterations = int(result.nit),
         )
         
         
@@ -488,9 +517,7 @@ class HingePartialLinearModel:
         regularization_loss = (
             0.5 * reg_strength * np.dot(self.theta, self.theta)
         )
-        return_dict = {
-            
-        }
+
         # print(return_dict)
         return BTLResult(
             learned_theta = self.theta,

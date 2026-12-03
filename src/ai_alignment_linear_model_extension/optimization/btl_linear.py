@@ -20,10 +20,12 @@ class BTLLinearModel:
         self,
         election:Election,
         marginal_matrix:MarginalMatrix,
+        kappa: float = 1e-3
         ) -> None:
         self.election = election
         self.marginal_matrix = marginal_matrix
-        
+        self.kappa = kappa
+
         self.theta = np.zeros(
             self.dimension,
             dtype=float,
@@ -123,7 +125,9 @@ class BTLLinearModel:
     def fit(
         self,
         max_iter: int = 1000,
-        tol: float = 1e-6
+        tol: float = 1e-6,
+        ftol: float = 1e-10,
+        gtol: float = 1e-6,
         ) -> BTLResult:
         
         # def negative_log_likelihood(
@@ -146,10 +150,11 @@ class BTLLinearModel:
         #     options={
         #         "maxiter": max_iter,
         #         "ftol": tol,
+        #         "gtol": tol,
         #     },
         # )
 
-        reg_strength: float = 1e-3
+        reg_strength: float = self.kappa
         X_train, y_train, sample_weights = self.build_pairwise_data()
         total_weight = np.sum(sample_weights)
         def objective_and_gradient(theta):
@@ -179,8 +184,8 @@ class BTLLinearModel:
             jac=True,
             options={
                 "maxiter": max_iter,
-                "ftol": 1e-9,
-                "gtol": tol,
+                "ftol": ftol,
+                "gtol": gtol,
             },
         )
         
