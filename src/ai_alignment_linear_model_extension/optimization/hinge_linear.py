@@ -227,7 +227,8 @@ class HingePartialLinearModel:
         elections: tuple[Election, ...],
         marginal_matrices: tuple[MarginalMatrix, ...],
         margin:float,
-        tau: float = 1e-4
+        tau: float = 1e-4,
+        kappa: float = 1e-3
     ) -> None:
         if len(elections) != len(marginal_matrices):
             raise ValueError(
@@ -258,6 +259,7 @@ class HingePartialLinearModel:
             dtype=float,
         )
         self.tau = tau
+        self.kappa = kappa
         self._features = {}
 
         for election in elections:
@@ -378,7 +380,7 @@ class HingePartialLinearModel:
         # )
         X, y, sample_weights = self.build_pairwise_data()
         W = np.sum(sample_weights)
-        reg_strength = 1e-3
+        reg_strength = self.kappa
         def objective_and_gradient(theta):
             tau = self.tau
             scores = X @ theta

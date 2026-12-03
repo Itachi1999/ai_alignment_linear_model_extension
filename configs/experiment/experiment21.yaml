@@ -18,7 +18,7 @@ optimization:
   eta: 1e-5
   lambda_: 10
   beta: 5.0
-  kappa: 20
+  kappa: 1e-1
   tau: 1e-4
   solver: HIGHS
   max_iterations: 5000

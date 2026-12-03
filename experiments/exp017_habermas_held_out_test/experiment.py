@@ -130,7 +130,7 @@ class Habermas100QuestionsLP(BaseExperiment):
         timers.append(timer.result)
 
         training_combined_dag = self.combine_dags(self._training_dag_list)
-        
+        logging.info(f"Time taken to create training elections and graphs: {timer.result.elapsed_time:.6f} seconds")
         # with Timer("LP2 Solve") as timer:
         #     old_lp_result = self._old_lp_solver.solve(
         #         alternatives=self.training_alternatives,
@@ -151,7 +151,8 @@ class Habermas100QuestionsLP(BaseExperiment):
         with Timer("BTL Model Fitting") as timer:
             blt_model = BTLPartialLinearModel(
                 elections=self._training_election_list,
-                marginal_matrices=self._training_marginal_matrix_list
+                marginal_matrices=self._training_marginal_matrix_list,
+                kappa=self._cfg.optimization.kappa
             )
             btl_linear_result = blt_model.fit(max_iter=self._cfg.optimization.max_iterations)
         timers.append(timer.result)
@@ -162,6 +163,8 @@ class Habermas100QuestionsLP(BaseExperiment):
                 elections=self._training_election_list,
                 marginal_matrices=self._training_marginal_matrix_list,
                 margin = self._cfg.optimization.eta,
+                kappa = self._cfg.optimization.kappa,
+                tau = self._cfg.optimization.tau
             )
             hinge_linear_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
         timers.append(timer.result)
@@ -333,7 +336,7 @@ class Habermas100QuestionsLP(BaseExperiment):
     def extract_summary(self, trials: list[TrialResult]) -> ExperimentResult:
         statistics:dict[ModelType, ExperimentStatistics] = {}
         if len(trials) <= 1:
-            for model in [ModelType.BTL_LINEAR, ModelType.LINEAR_HINGE]:
+            for model in [ModelType.KT_MIN_LP, ModelType.BTL_LINEAR, ModelType.LINEAR_HINGE]:
                 only_trail_eval = trials[0].evaluation_result[model]
                 statistics[model] =  ExperimentStatistics(
                     num_trials=len(trials),

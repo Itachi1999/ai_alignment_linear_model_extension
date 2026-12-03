@@ -114,15 +114,16 @@ class AllModelsComparisonMallows(BaseExperiment):
         # timers.append(timer.result)
         # logging.info(f"LP2 Solve time: {timer.result.elapsed_time:.6f} seconds")
         
-        # with Timer("LP3 Solve") as timer:
-        #     new_lp_result = self._new_lp_solver.solve(
-        #         election=training_election,
-        #         graph=training_fas_result.dag,
-        #     ) 
-        # timers.append(timer.result)
-        # logging.info(f"LP3 Solve time: {timer.result.elapsed_time:.6f} seconds")
+        with Timer("LP3 Solve") as timer:
+            new_lp_result = self._new_lp_solver.solve(
+                election=training_election,
+                graph=training_fas_result.dag,
+            ) 
+        timers.append(timer.result)
+        logging.info(f"LP3 Solve time: {timer.result.elapsed_time:.6f} seconds")
+
         with Timer("LP3 Loss Solve") as timer:
-            new_lp_result = LP3TrainableLossModel(
+            new_loss_result = LP3TrainableLossModel(
                 election=training_election,
                 graph=training_fas_result.dag,
                 eta=self._cfg.optimization.eta,
@@ -132,26 +133,29 @@ class AllModelsComparisonMallows(BaseExperiment):
                 tau=self._cfg.optimization.tau,
             ).fit(max_iter=self._cfg.optimization.max_iterations)
         timers.append(timer.result)
-        logging.info(f"LP3 Loss Solve time: {timer.result.elapsed_time:.6f} seconds, Converged: {new_lp_result.converged}, Iterations: {new_lp_result.iterations}, loss: {new_lp_result.objective:.6f}")
+        logging.info(f"LP3 Loss Solve time: {timer.result.elapsed_time:.6f} seconds, Converged: {new_loss_result.converged}, Iterations: {new_loss_result.iterations}, loss: {new_loss_result.objective:.6f}")
 
         with Timer("BTL Model Fitting") as timer:
             blt_model = BTLLinearModel(
                 election=training_election,
                 marginal_matrix=training_marginal_matrix,
+                kappa=self._cfg.optimization.kappa,
             )
             btl_linear_result = blt_model.fit(max_iter=self._cfg.optimization.max_iterations)
         timers.append(timer.result)
         logging.info(f"BTL Model Fitting time: {timer.result.elapsed_time:.6f} seconds, Converged: {btl_linear_result.converged}, Iterations: {btl_linear_result.iterations}, loss: {btl_linear_result.log_likelihood:.6f}")
         
-        # with Timer("Hinge Model Fitting") as timer:
-        #     hinge_model = HingeLinearModel(
-        #         election=training_election,
-        #         marginal_matrix=training_marginal_matrix,
-        #         margin=self._cfg.optimization.eta,
-        #     )
-        #     hinge_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
-        # timers.append(timer.result)
-        # logging.info(f"Hinge Model Fitting time: {timer.result.elapsed_time:.6f} seconds, Converged: {hinge_result.converged}, Iterations: {hinge_result.iterations}, loss: {hinge_result.log_likelihood:.6f}")        
+        with Timer("Hinge Model Fitting") as timer:
+            hinge_model = HingeLinearModel(
+                election=training_election,
+                marginal_matrix=training_marginal_matrix,
+                margin=self._cfg.optimization.eta,
+                tau=self._cfg.optimization.tau,
+                kappa=self._cfg.optimization.kappa
+            )
+            hinge_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
+        timers.append(timer.result)
+        logging.info(f"Hinge Model Fitting time: {timer.result.elapsed_time:.6f} seconds, Converged: {hinge_result.converged}, Iterations: {hinge_result.iterations}, loss: {hinge_result.log_likelihood:.6f}")        
 
 
         # with Timer("Training Old LP Evaluation") as timer:
@@ -161,12 +165,19 @@ class AllModelsComparisonMallows(BaseExperiment):
         #         result=old_lp_result,
         #     )
         # timers.append(timer.result)
-        
-        with Timer("Training New LP Loss Evaluation") as timer:
-            training_new_evaluation = self._loss_evaluator.evaluate(
-                alternatives=training_election.alternatives,
+        with Timer("Training New LP Evaluation") as timer:
+            training_new_lp_evaluation = self._evaluator.evaluate(
+                election=training_election,
                 graph=training_fas_result.dag,
                 result=new_lp_result,
+            )
+        timers.append(timer.result)
+        
+        with Timer("Training New LP Loss Evaluation") as timer:
+            training_new_loss_evaluation = self._loss_evaluator.evaluate(
+                alternatives=training_election.alternatives,
+                graph=training_fas_result.dag,
+                result=new_loss_result,
             )
         timers.append(timer.result)
 
@@ -177,12 +188,12 @@ class AllModelsComparisonMallows(BaseExperiment):
             )
         timers.append(timer.result)
         
-        # with Timer("Training Hinge Evaluation") as timer:
-        #     training_hinge_evaluation = self._btl_evaluator.evaluate(
-        #         graph=training_fas_result.dag,
-        #         result=hinge_result,
-        #     )
-        # timers.append(timer.result)
+        with Timer("Training Hinge Evaluation") as timer:
+            training_hinge_evaluation = self._btl_evaluator.evaluate(
+                graph=training_fas_result.dag,
+                result=hinge_result,
+            )
+        timers.append(timer.result)
         
 
         training_trial_result = TrialResult(
@@ -191,9 +202,10 @@ class AllModelsComparisonMallows(BaseExperiment):
             # lp_result=lp_result,
             evaluation_result={
                 # ModelType.EPSILON_LP: training_old_evaluation,
-                ModelType.LP3_LOSS: training_new_evaluation,
+                ModelType.KT_MIN_LP: training_new_lp_evaluation,
+                ModelType.LP3_LOSS: training_new_loss_evaluation,
                 ModelType.BTL_LINEAR: training_btl_evaluation,
-                # ModelType.LINEAR_HINGE: training_hinge_evaluation,
+                ModelType.LINEAR_HINGE: training_hinge_evaluation,
             },
             fas_size=len(training_fas_result.removed_edges),
             timers=tuple(timers),
@@ -227,12 +239,21 @@ class AllModelsComparisonMallows(BaseExperiment):
         #         testing=True,
         #     )
         # timers.append(timer.result)
-        
-        with Timer("Testing New LP Loss Evaluation") as timer:
-            testing_new_evaluation = self._loss_evaluator.evaluate(
-                alternatives=testing_election.alternatives,
+
+        with Timer("Testing New LP Evaluation") as timer:
+            testing_new_lp_evaluation = self._evaluator.evaluate(
+                election=testing_election,
                 graph=testing_fas_result.dag,
                 result=new_lp_result,
+                testing=True,
+            )
+        timers.append(timer.result)
+        
+        with Timer("Testing New LP Loss Evaluation") as timer:
+            testing_new_loss_evaluation = self._loss_evaluator.evaluate(
+                alternatives=testing_election.alternatives,
+                graph=testing_fas_result.dag,
+                result=new_loss_result,
                 testing=True,
             )
         timers.append(timer.result)
@@ -246,14 +267,14 @@ class AllModelsComparisonMallows(BaseExperiment):
             )
         timers.append(timer.result)
         
-        # with Timer("Testing Hinge Evaluation") as timer:
-        #     testing_hinge_evaluation = self._btl_evaluator.evaluate(
-        #         graph=testing_fas_result.dag,
-        #         result=hinge_result,
-        #         testing=True,
-        #         alternatives=testing_election.alternatives
-        #     )
-        # timers.append(timer.result)
+        with Timer("Testing Hinge Evaluation") as timer:
+            testing_hinge_evaluation = self._btl_evaluator.evaluate(
+                graph=testing_fas_result.dag,
+                result=hinge_result,
+                testing=True,
+                alternatives=testing_election.alternatives
+            )
+        timers.append(timer.result)
         
         testing_trial_result = TrialResult(
             trial=trial,
@@ -261,9 +282,10 @@ class AllModelsComparisonMallows(BaseExperiment):
             # lp_result=lp_result,
             evaluation_result={
                 # ModelType.EPSILON_LP: testing_old_evaluation,
-                ModelType.LP3_LOSS: testing_new_evaluation,
+                ModelType.KT_MIN_LP: testing_new_lp_evaluation,
+                ModelType.LP3_LOSS: testing_new_loss_evaluation,
                 ModelType.BTL_LINEAR: testing_btl_evaluation,
-                # ModelType.LINEAR_HINGE: testing_hinge_evaluation,
+                ModelType.LINEAR_HINGE: testing_hinge_evaluation,
             },
             fas_size=len(testing_fas_result.removed_edges),
             timers=tuple(timers),
@@ -289,7 +311,7 @@ class AllModelsComparisonMallows(BaseExperiment):
     def extract_summary(self, trials: list[TrialResult]) -> ExperimentResult:
         statistics:dict[ModelType, ExperimentStatistics] = {}
         if len(trials) <= 1:
-            for model in [ModelType.LP3_LOSS, ModelType.BTL_LINEAR]:
+            for model in [ModelType.KT_MIN_LP, ModelType.LP3_LOSS, ModelType.BTL_LINEAR, ModelType.LINEAR_HINGE]:
                 only_trail_eval = trials[0].evaluation_result[model]
                 statistics[model] =  ExperimentStatistics(
                     num_trials=len(trials),
@@ -330,7 +352,7 @@ class AllModelsComparisonMallows(BaseExperiment):
                     std_z_support_percentage=0 if only_trail_eval.z_support_percentage else None,    
                     )
         else:
-            for model in [ModelType.LP3_LOSS, ModelType.BTL_LINEAR]:
+            for model in [ModelType.KT_MIN_LP, ModelType.LP3_LOSS, ModelType.BTL_LINEAR, ModelType.LINEAR_HINGE]:
                 objectives = [
                     trial.evaluation_result[model].objective_value 
                     for trial in trials

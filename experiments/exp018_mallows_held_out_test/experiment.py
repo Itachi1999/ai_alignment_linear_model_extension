@@ -129,15 +129,15 @@ class AllModelsComparisonMallows(BaseExperiment):
         timers.append(timer.result)
         logging.info(f"BTL Model Fitting time: {timer.result.elapsed_time:.6f} seconds, Converged: {btl_linear_result.converged}, Iterations: {btl_linear_result.iterations}, loss: {btl_linear_result.log_likelihood:.6f}")
         
-        # with Timer("Hinge Model Fitting") as timer:
-        #     hinge_model = HingeLinearModel(
-        #         election=training_election,
-        #         marginal_matrix=training_marginal_matrix,
-        #         margin=self._cfg.optimization.eta,
-        #     )
-        #     hinge_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
-        # timers.append(timer.result)
-        # logging.info(f"Hinge Model Fitting time: {timer.result.elapsed_time:.6f} seconds, Converged: {hinge_result.converged}, Iterations: {hinge_result.iterations}, loss: {hinge_result.log_likelihood:.6f}")        
+        with Timer("Hinge Model Fitting") as timer:
+            hinge_model = HingeLinearModel(
+                election=training_election,
+                marginal_matrix=training_marginal_matrix,
+                margin=self._cfg.optimization.eta,
+            )
+            hinge_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
+        timers.append(timer.result)
+        logging.info(f"Hinge Model Fitting time: {timer.result.elapsed_time:.6f} seconds, Converged: {hinge_result.converged}, Iterations: {hinge_result.iterations}, loss: {hinge_result.log_likelihood:.6f}")        
 
 
         # with Timer("Training Old LP Evaluation") as timer:
@@ -163,12 +163,12 @@ class AllModelsComparisonMallows(BaseExperiment):
             )
         timers.append(timer.result)
         
-        # with Timer("Training Hinge Evaluation") as timer:
-        #     training_hinge_evaluation = self._btl_evaluator.evaluate(
-        #         graph=training_fas_result.dag,
-        #         result=hinge_result,
-        #     )
-        # timers.append(timer.result)
+        with Timer("Training Hinge Evaluation") as timer:
+            training_hinge_evaluation = self._btl_evaluator.evaluate(
+                graph=training_fas_result.dag,
+                result=hinge_result,
+            )
+        timers.append(timer.result)
         
 
         training_trial_result = TrialResult(
@@ -179,7 +179,7 @@ class AllModelsComparisonMallows(BaseExperiment):
                 # ModelType.EPSILON_LP: training_old_evaluation,
                 ModelType.KT_MIN_LP: training_new_evaluation,
                 ModelType.BTL_LINEAR: training_btl_evaluation,
-                # ModelType.LINEAR_HINGE: training_hinge_evaluation,
+                ModelType.LINEAR_HINGE: training_hinge_evaluation,
             },
             fas_size=len(training_fas_result.removed_edges),
             timers=tuple(timers),
@@ -232,14 +232,14 @@ class AllModelsComparisonMallows(BaseExperiment):
             )
         timers.append(timer.result)
         
-        # with Timer("Testing Hinge Evaluation") as timer:
-        #     testing_hinge_evaluation = self._btl_evaluator.evaluate(
-        #         graph=testing_fas_result.dag,
-        #         result=hinge_result,
-        #         testing=True,
-        #         alternatives=testing_election.alternatives
-        #     )
-        # timers.append(timer.result)
+        with Timer("Testing Hinge Evaluation") as timer:
+            testing_hinge_evaluation = self._btl_evaluator.evaluate(
+                graph=testing_fas_result.dag,
+                result=hinge_result,
+                testing=True,
+                alternatives=testing_election.alternatives
+            )
+        timers.append(timer.result)
         
         testing_trial_result = TrialResult(
             trial=trial,
@@ -249,7 +249,7 @@ class AllModelsComparisonMallows(BaseExperiment):
                 # ModelType.EPSILON_LP: testing_old_evaluation,
                 ModelType.KT_MIN_LP: testing_new_evaluation,
                 ModelType.BTL_LINEAR: testing_btl_evaluation,
-                # ModelType.LINEAR_HINGE: testing_hinge_evaluation,
+                ModelType.LINEAR_HINGE: testing_hinge_evaluation,
             },
             fas_size=len(testing_fas_result.removed_edges),
             timers=tuple(timers),
