@@ -21,7 +21,7 @@ optimization:
   max_iterations: 20000
   tolerance: 1e-6
   tau: 1e-4
-  kappa: 1
+  kappa: 0
 
 logging:
   save_summary: true

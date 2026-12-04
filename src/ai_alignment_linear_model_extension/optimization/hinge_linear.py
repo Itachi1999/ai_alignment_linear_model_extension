@@ -448,7 +448,7 @@ class HingePartialLinearModel:
             return loss, gradient
 
 
-        if self.margin <= 0 or reg_strength <= 0 or W <= 0:
+        if self.margin <= 0 or reg_strength < 0 or W <= 0:
             raise ValueError("eta, reg_strength, and total weight must be positive.")
         initial_theta = np.zeros(self.dimension, dtype=np.float64)
         # C = 1.0 / (reg_strength * self.margin * W)

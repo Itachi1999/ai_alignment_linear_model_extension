@@ -7,9 +7,9 @@ seed: 42
 data:
   training_num_voters: 11
   testing_num_voters: 7
-  training_num_alternatives: 100
-  testing_num_alternatives: 80
-  dimension: 30
+  training_num_alternatives: 200
+  testing_num_alternatives: 60
+  dimension: 50
   mean: 0.0
   std: 1.0
 
