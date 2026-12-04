@@ -65,7 +65,7 @@ class LP3TrainableLossModel:
         if lambda_ < 0:
             raise ValueError("lambda must be non-negative.")
 
-        if kappa <= 0 or tau <= 0:
+        if kappa < 0 or tau <= 0:
             raise ValueError("kappa and tau must be positive.")
 
         self.election = election
