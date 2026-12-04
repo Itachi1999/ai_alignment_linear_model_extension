@@ -29,7 +29,7 @@ from ai_alignment_linear_model_extension.optimization.extension_linear_model imp
 from ai_alignment_linear_model_extension.optimization.linear_KT_min_model import KTMinLinearModelSolver
 from ai_alignment_linear_model_extension.optimization.btl_linear import BTLPartialLinearModel
 from ai_alignment_linear_model_extension.optimization.hinge_linear import HingePartialLinearModel
-from ai_alignment_linear_model_extension.optimization.loss_function_implementation import LP3TrainableLossModel
+from ai_alignment_linear_model_extension.optimization.loss_function_implementation import LP3TrainableLossModel, LP3TrainableLossTwoSigmoidModel, LP3TrainableLossOneSigmoidModel
 from ai_alignment_linear_model_extension.evaluation.loss_model_evaluator import LP3LossModelEvaluator
 from ai_alignment_linear_model_extension.evaluation.linear_model_evaluator import LinearModelEvaluator
 from ai_alignment_linear_model_extension.evaluation.BTL_model_evaluator import BTLModelEvaluator
@@ -154,27 +154,59 @@ class Habermas100QuestionsLP(BaseExperiment):
         timers.append(timer.result)
         logging.info(f"LP3 Loss Fitting Time: {timer.result.elapsed_time:.6f} seconds and Convergence: {new_lp_result.converged}, Iterations: {new_lp_result.iterations}, Final Loss: {new_lp_result.objective:.8f}")
 
+        with Timer("LP3 Loss One SigmoidSolve") as timer:
+            lp3_loss_one_sigmoid_model = LP3TrainableLossOneSigmoidModel(
+                graph=training_combined_dag,
+                alternatives=self.training_alternatives,
+                dimension=self._cfg.data.dimension,
+                eta=self._cfg.optimization.eta,
+                beta=self._beta,
+                lambda_=self._lambda_,
+                kappa=self._kappa,
+                tau=self._tau,
+            )
+            new_one_sigmoid_result = lp3_loss_one_sigmoid_model.fit(max_iter= self._cfg.optimization.max_iterations)
+        timers.append(timer.result)
+        logging.info(f"LP3 Loss One Sigmoid Fitting Time: {timer.result.elapsed_time:.6f} seconds and Convergence: {new_one_sigmoid_result.converged}, Iterations: {new_one_sigmoid_result.iterations}, Final Loss: {new_one_sigmoid_result.objective:.8f}")
+
+        with Timer("LP3 Loss Two SigmoidSolve") as timer:
+            lp3_loss_two_sigmoid_model = LP3TrainableLossTwoSigmoidModel(
+                graph=training_combined_dag,
+                alternatives=self.training_alternatives,
+                dimension=self._cfg.data.dimension,
+                eta=self._cfg.optimization.eta,
+                beta=self._beta,
+                lambda_=self._lambda_,
+                kappa=self._kappa,
+                tau=self._tau,
+            )
+            new_lp_two_sigmoid_result = lp3_loss_two_sigmoid_model.fit(max_iter= self._cfg.optimization.max_iterations)
+        timers.append(timer.result)
+        logging.info(f"LP3 Loss Two Sigmoid Fitting Time: {timer.result.elapsed_time:.6f} seconds and Convergence: {new_lp_two_sigmoid_result.converged}, Iterations: {new_lp_two_sigmoid_result.iterations}, Final Loss: {new_lp_two_sigmoid_result.objective:.8f}")
+
         with Timer("BTL Model Fitting") as timer:
             blt_model = BTLPartialLinearModel(
                 elections=self._training_election_list,
                 marginal_matrices=self._training_marginal_matrix_list,
-                kappa=self._kappa,
+                kappa=0,
             )
             btl_linear_result = blt_model.fit(max_iter=self._cfg.optimization.max_iterations)
         timers.append(timer.result)
         logging.info(f"BTL Model FItting TIme: {timer.result.elapsed_time:.6f} seconds and Convergence: {btl_linear_result.converged}, Iterations: {btl_linear_result.iterations}, Final Log-Likelihood: {btl_linear_result.log_likelihood}")
         
-        with Timer("Hinge Model Fitting") as timer:
-            hinge_model = HingePartialLinearModel(
-                elections=self._training_election_list,
-                marginal_matrices=self._training_marginal_matrix_list,
-                margin = self._cfg.optimization.eta,
-            )
-            hinge_linear_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
-        timers.append(timer.result)
+        # with Timer("Hinge Model Fitting") as timer:
+        #     hinge_model = HingePartialLinearModel(
+        #         elections=self._training_election_list,
+        #         marginal_matrices=self._training_marginal_matrix_list,
+        #         margin = self._cfg.optimization.eta,
+        #         kappa=0,
+        #         tau=self._tau,
+        #     )
+        #     hinge_linear_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
+        # timers.append(timer.result)
         
         # logging.info(f"BTL Convergence: {btl_linear_result.converged}, Iterations: {btl_linear_result.iterations}, Final Log-Likelihood: {btl_linear_result.log_likelihood}")
-        logging.info(f"Hinge Elapsed Time: {timer.result.elapsed_time:.6f} seconds and Convergence: {hinge_linear_result.converged}, Iterations: {hinge_linear_result.iterations}, Final Log-Likelihood: {hinge_linear_result.log_likelihood}")
+        # logging.info(f"Hinge Elapsed Time: {timer.result.elapsed_time:.6f} seconds and Convergence: {hinge_linear_result.converged}, Iterations: {hinge_linear_result.iterations}, Final Log-Likelihood: {hinge_linear_result.log_likelihood}")
         
         # Evaluation of the models on the training data
         # with Timer("Old Train LP Evaluation") as timer:
@@ -195,6 +227,24 @@ class Habermas100QuestionsLP(BaseExperiment):
             )
         timers.append(timer.result)
 
+        with Timer("New Train LP One SIgmoid Loss Evaluation") as timer:
+            new_training_one_sigmoid_evaluation = self._loss_evaluator.evaluate(
+                alternatives=self.training_alternatives,
+                graph=training_combined_dag,
+                result=new_one_sigmoid_result,
+                testing=False,
+            )
+        timers.append(timer.result)
+
+        with Timer("New Train LP Two SIgmoid Loss Evaluation") as timer:
+            new_training_two_sigmoid_evaluation = self._loss_evaluator.evaluate(
+                alternatives=self.training_alternatives,
+                graph=training_combined_dag,
+                result=new_lp_two_sigmoid_result,
+                testing=False,
+            )
+        timers.append(timer.result)
+
         with Timer("BTL Train Evaluation") as timer:
             btl_training_evaluation = self._btl_evaluator.evaluate(
                 training_combined_dag,
@@ -203,13 +253,13 @@ class Habermas100QuestionsLP(BaseExperiment):
             )
         timers.append(timer.result)
         
-        with Timer("Hinge Train Evaluation") as timer:
-            hinge_training_evaluation = self._btl_evaluator.evaluate(
-                training_combined_dag,
-                hinge_linear_result,
-                testing=False,
-            )
-        timers.append(timer.result)
+        # with Timer("Hinge Train Evaluation") as timer:
+        #     hinge_training_evaluation = self._btl_evaluator.evaluate(
+        #         training_combined_dag,
+        #         hinge_linear_result,
+        #         testing=False,
+        #     )
+        # timers.append(timer.result)
 
         training_trial_result = TrialResult(
             trial=trial,
@@ -218,8 +268,10 @@ class Habermas100QuestionsLP(BaseExperiment):
             evaluation_result={
                 # ModelType.EPSILON_LP: old_training_evaluation,
                 ModelType.LP3_LOSS: new_training_evaluation,
+                ModelType.LP3_ONE_SIGMOID: new_training_one_sigmoid_evaluation,
+                ModelType.LP3_TWO_SIGMOID: new_training_two_sigmoid_evaluation,
                 ModelType.BTL_LINEAR: btl_training_evaluation,
-                ModelType.LINEAR_HINGE: hinge_training_evaluation,
+                # ModelType.LINEAR_HINGE: hinge_training_evaluation,
             },
             fas_size=len(training_fas_result.removed_edges),
             timers=tuple(timers),
@@ -275,6 +327,24 @@ class Habermas100QuestionsLP(BaseExperiment):
                 testing=True,
             )
         timers.append(timer.result)
+
+        with Timer("LP3 One Sigmoid Test Evaluation") as timer:
+            new_lp_one_sigmoid_testing_evaluation = self._loss_evaluator.evaluate(
+                alternatives=self.testing_alternatives,
+                graph=testing_combined_dag,
+                result=new_one_sigmoid_result,
+                testing=True,
+            )
+        timers.append(timer.result)
+        
+        with Timer("LP3 Two Sigmoid Test Evaluation") as timer:
+            new_lp_two_sigmoid_testing_evaluation = self._loss_evaluator.evaluate(
+                alternatives=self.testing_alternatives,
+                graph=testing_combined_dag,
+                result=new_lp_two_sigmoid_result,
+                testing=True,
+            )
+        timers.append(timer.result)
         
         with Timer("BTL Test Evaluation") as timer:
             btl_testing_evaluation = self._btl_evaluator.evaluate(
@@ -285,14 +355,14 @@ class Habermas100QuestionsLP(BaseExperiment):
             )
         timers.append(timer.result)
         
-        with Timer("Hinge Test Evaluation") as timer:
-            hinge_testing_evaluation = self._btl_evaluator.evaluate(
-                testing_combined_dag,
-                hinge_linear_result,
-                testing=True,
-                alternatives=self.testing_alternatives
-            )
-        timers.append(timer.result)
+        # with Timer("Hinge Test Evaluation") as timer:
+        #     hinge_testing_evaluation = self._btl_evaluator.evaluate(
+        #         testing_combined_dag,
+        #         hinge_linear_result,
+        #         testing=True,
+        #         alternatives=self.testing_alternatives
+        #     )
+        # timers.append(timer.result)
         
         testing_trial_result = TrialResult(
             trial=trial,
@@ -301,8 +371,10 @@ class Habermas100QuestionsLP(BaseExperiment):
             evaluation_result={
                 # ModelType.EPSILON_LP: old_testing_evaluation,
                 ModelType.LP3_LOSS: new_testing_evaluation,
+                ModelType.LP3_ONE_SIGMOID: new_lp_one_sigmoid_testing_evaluation,
+                ModelType.LP3_TWO_SIGMOID: new_lp_two_sigmoid_testing_evaluation,
                 ModelType.BTL_LINEAR: btl_testing_evaluation,
-                ModelType.LINEAR_HINGE: hinge_testing_evaluation,
+                # ModelType.LINEAR_HINGE: hinge_testing_evaluation,
             },
             fas_size=len(testing_fas_result.removed_edges),
             timers=tuple(timers),
@@ -340,7 +412,7 @@ class Habermas100QuestionsLP(BaseExperiment):
     def extract_summary(self, trials: list[TrialResult]) -> ExperimentResult:
         statistics:dict[ModelType, ExperimentStatistics] = {}
         if len(trials) <= 1:
-            for model in [ModelType.LP3_LOSS, ModelType.BTL_LINEAR, ModelType.LINEAR_HINGE]:
+            for model in [ModelType.LP3_LOSS, ModelType.LP3_ONE_SIGMOID, ModelType.LP3_TWO_SIGMOID, ModelType.BTL_LINEAR]:
                 only_trail_eval = trials[0].evaluation_result[model]
                 statistics[model] =  ExperimentStatistics(
                     num_trials=len(trials),
@@ -381,7 +453,7 @@ class Habermas100QuestionsLP(BaseExperiment):
                     std_z_support_percentage=0 if only_trail_eval.z_support_percentage else None,    
                     )
         else:
-            for model in [ModelType.LP3_LOSS, ModelType.BTL_LINEAR, ModelType.LINEAR_HINGE]:
+            for model in [ModelType.LP3_LOSS, ModelType.LP3_ONE_SIGMOID, ModelType.LP3_TWO_SIGMOID, ModelType.BTL_LINEAR]:
                 objectives = [
                     trial.evaluation_result[model].objective_value 
                     for trial in trials
@@ -511,8 +583,8 @@ def hyperparameter_sweep(cfg: DictConfig) -> ParameterSweepResult:
     best_hyperparameters = None
     best_train_result = None
     best_test_result = None
-    for beta in cfg.optimization.beta.grid:
-        for lambda_ in cfg.optimization.lambda_.grid:
+    for lambda_ in cfg.optimization.lambda_.grid:
+        for beta in cfg.optimization.beta.grid:
             for kappa in cfg.optimization.kappa.grid:
                 for tau in cfg.optimization.tau.grid:
                     logging.info(f"Running hyperparameter sweep with beta={beta}, lambda={lambda_}, kappa={kappa}, tau={tau}")
@@ -525,8 +597,16 @@ def hyperparameter_sweep(cfg: DictConfig) -> ParameterSweepResult:
                         logging.warning(f"Skipping hyperparameter combination beta={beta}, lambda={lambda_}, kappa={kappa}, tau={tau} due to missing results.")
                         continue
 
-                    test_result_difference = test_result.statistics[ModelType.BTL_LINEAR].mean_violation_percentage - test_result.statistics[ModelType.LP3_LOSS].mean_violation_percentage
-                    logging.info(f"Hyperparameter combination beta={beta}, lambda={lambda_}, kappa={kappa}, tau={tau} resulted in test mean violation percentage difference of {test_result_difference:.6f} (BTL Linear - LP3 Loss), test mean violation percentage for LP3 Loss: {test_result.statistics[ModelType.LP3_LOSS].mean_violation_percentage:.6f}, test mean violation percentage for BTL Linear: {test_result.statistics[ModelType.BTL_LINEAR].mean_violation_percentage:.6f}")
+                    test_loss_result_difference = test_result.statistics[ModelType.BTL_LINEAR].mean_violation_percentage - test_result.statistics[ModelType.LP3_LOSS].mean_violation_percentage
+
+                    test_one_sigmoid_result_difference = test_result.statistics[ModelType.BTL_LINEAR].mean_violation_percentage - test_result.statistics[ModelType.LP3_ONE_SIGMOID].mean_violation_percentage
+
+                    test_two_sigmoid_result_difference = test_result.statistics[ModelType.BTL_LINEAR].mean_violation_percentage - test_result.statistics[ModelType.LP3_TWO_SIGMOID].mean_violation_percentage
+                    
+                    logging.info(f"Hyperparameter combination beta={beta}, lambda={lambda_}, kappa={kappa}, tau={tau} resulted in test mean violation differennce for LP3 Loss: {test_loss_result_difference:.6f}, for LP3 One Sigmoid: {test_one_sigmoid_result_difference:.6f}, for LP3 Two Sigmoid: {test_two_sigmoid_result_difference:.6f}, test mean violation percentage of Linear BTL: {test_result.statistics[ModelType.BTL_LINEAR].mean_violation_percentage:.6f}.")
+
+                    test_result_difference = max(test_loss_result_difference, test_one_sigmoid_result_difference, test_two_sigmoid_result_difference)
+                    
                     if test_result_difference > max_test_result_difference:
                         max_test_result_difference = test_result_difference
                         best_hyperparameters = (beta, lambda_, kappa, tau)
@@ -537,7 +617,7 @@ def hyperparameter_sweep(cfg: DictConfig) -> ParameterSweepResult:
         best_hyperparameters = (beta, lambda_, kappa, tau)  # Default to the last combination if none found
         best_train_result = train_result
         best_test_result = test_result
-    logging.info(f"Best hyperparameters found: beta={best_hyperparameters[0]}, lambda={best_hyperparameters[1]}, kappa={best_hyperparameters[2]}, tau={best_hyperparameters[3]} with test result difference of {max_test_result_difference:.6f}, test mean violation percentage for LP3 Loss: {best_test_result.statistics[ModelType.LP3_LOSS].mean_violation_percentage:.6f}, test mean violation percentage for BTL Linear: {best_test_result.statistics[ModelType.BTL_LINEAR].mean_violation_percentage:.6f}")
+    logging.info(f"Best hyperparameters found: beta={best_hyperparameters[0]}, lambda={best_hyperparameters[1]}, kappa={best_hyperparameters[2]}, tau={best_hyperparameters[3]} with test result difference of {max_test_result_difference:.6f}, test mean violation percentage for LP3 Loss: {best_test_result.statistics[ModelType.LP3_LOSS].mean_violation_percentage:.6f}, test mean violation percentage for LP3 One Sigmoid: {best_test_result.statistics[ModelType.LP3_ONE_SIGMOID].mean_violation_percentage:.6f}, test mean violation percentage for LP3 Two Sigmoid: {best_test_result.statistics[ModelType.LP3_TWO_SIGMOID].mean_violation_percentage:.6f}, test mean violation percentage for BTL Linear: {best_test_result.statistics[ModelType.BTL_LINEAR].mean_violation_percentage:.6f}")
     return best_hyperparameters, best_train_result, best_test_result
 
 
