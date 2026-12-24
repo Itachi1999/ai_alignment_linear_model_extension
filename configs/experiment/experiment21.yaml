@@ -1,7 +1,7 @@
 name: exp021_habermas_loss_evaluation
 summary: Synthetic experiment with Gaussian candidate data and Normalized Mallows model preference generator. Here, we check the PO and PMC violations of the old epsilon LP and the new KT min LP model and the BTL linear model and also the weighted KT min LP model and the Borda KT min LP model.  
 
-num_trials: 10
+num_trials: 20
 seed: 42
 
 data:
@@ -16,9 +16,9 @@ data_path: "data/processed/00070_habermas/"
 
 optimization:
   eta: 1e-5
-  lambda_: 10
-  beta: 5.0
-  kappa: 0
+  lambda_: 15
+  beta: 10.0
+  kappa: 10
   tau: 1e-4
   solver: HIGHS
   max_iterations: 5000

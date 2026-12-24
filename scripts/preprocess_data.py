@@ -54,11 +54,11 @@ def main():
             dataset_name="nvidia/HelpSteer",
             output_path="data/processed/helpsteer",
             embedding_model_name=(
-                "sentence-transformers/all-mpnet-base-v2"
+                "Qwen/Qwen3-Embedding-0.6B"
             ),
             device="cpu",  # Change to "cpu" if necessary.
             # None uses the model's default maximum sequence length.
-            max_seq_length=512,
+            max_seq_length=32768,
         )
         summary = preprocessor.process()
 

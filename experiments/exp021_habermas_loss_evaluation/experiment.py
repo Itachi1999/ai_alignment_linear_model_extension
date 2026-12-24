@@ -170,7 +170,7 @@ class Habermas100QuestionsLP(BaseExperiment):
             blt_model = BTLPartialLinearModel(
                 elections=self._training_election_list,
                 marginal_matrices=self._training_marginal_matrix_list,
-                kappa=self._cfg.optimization.kappa,
+                kappa=0,
             )
             btl_linear_result = blt_model.fit(max_iter=self._cfg.optimization.max_iterations)
         timers.append(timer.result)
@@ -182,7 +182,7 @@ class Habermas100QuestionsLP(BaseExperiment):
                 marginal_matrices=self._training_marginal_matrix_list,
                 margin = self._cfg.optimization.eta,
                 tau = self._cfg.optimization.tau,
-                kappa = self._cfg.optimization.kappa,
+                kappa = 0,
             )
             hinge_linear_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
         timers.append(timer.result)
