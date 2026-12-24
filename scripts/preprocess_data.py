@@ -52,13 +52,13 @@ def main():
     elif type_data == "helpsteer":
         preprocessor = HelpSteerPreprocessor(
             dataset_name="nvidia/HelpSteer",
-            output_path="data/processed/helpsteer",
+            output_path="data/processed/helpsteer_gte_modernbert_base/",
             embedding_model_name=(
-                "Qwen/Qwen3-Embedding-0.6B"
+                "Alibaba-NLP/gte-modernbert-base"
             ),
             device="cpu",  # Change to "cpu" if necessary.
             # None uses the model's default maximum sequence length.
-            max_seq_length=32768,
+            max_seq_length=8192,
         )
         summary = preprocessor.process()
 
