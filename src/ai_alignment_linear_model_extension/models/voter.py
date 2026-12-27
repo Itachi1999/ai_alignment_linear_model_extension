@@ -209,3 +209,107 @@ class Voter:
         return (
             f"Voter(id={self.id}, ranking={self.ranking})"
         )
+        
+        
+from dataclasses import dataclass, field
+from typing import Sequence
+
+
+AlternativeID = int | str
+RankingEntry = AlternativeID | Sequence[AlternativeID]
+
+
+@dataclass(frozen=True, slots=True)
+class Voter:
+    """Represents a voter with a complete strict or weak ranking."""
+
+    id: int | str
+    ranking: Sequence[RankingEntry]
+
+    _rank_lookup: dict[AlternativeID, int] = field(
+        init=False,
+        repr=False,
+        compare=False,
+    )
+
+    def __post_init__(self) -> None:
+
+        if len(self.ranking) == 0:
+            raise ValueError("Ranking cannot be empty.")
+
+        rank_lookup: dict[AlternativeID, int] = {}
+        normalized_ranking = []
+
+        for position, entry in enumerate(self.ranking):
+
+            # Weak preference: alternatives tied at the same rank.
+            if isinstance(entry, (tuple, list)):
+
+                if len(entry) == 0:
+                    raise ValueError("Preference tier cannot be empty.")
+
+                alternatives = tuple(entry)
+                normalized_ranking.append(alternatives)
+
+            # Strict preference: individual alternative.
+            else:
+                alternatives = (entry,)
+                normalized_ranking.append(entry)
+
+            for alternative in alternatives:
+
+                if not isinstance(alternative, (int, str)):
+                    raise ValueError("Invalid alternative ID.")
+
+                if alternative in rank_lookup:
+                    raise ValueError(
+                        "Ranking contains duplicate alternatives."
+                    )
+
+                rank_lookup[alternative] = position
+
+        object.__setattr__(
+            self,
+            "ranking",
+            tuple(normalized_ranking),
+        )
+
+        object.__setattr__(
+            self,
+            "_rank_lookup",
+            rank_lookup,
+        )
+
+    @property
+    def num_alternatives(self) -> int:
+        return len(self._rank_lookup)
+    
+    @property
+    def alternative_ids(self) -> frozenset[AlternativeID]:
+        return frozenset(self._rank_lookup)
+
+    def prefers(
+        self,
+        a: AlternativeID,
+        b: AlternativeID,
+    ) -> bool:
+        """Return True iff this voter strictly prefers a over b."""
+        return self._rank_lookup[a] < self._rank_lookup[b]
+
+    def rank_of(
+        self,
+        alternative: AlternativeID,
+    ) -> int:
+        """Return the rank of an alternative (0 = best)."""
+        return self._rank_lookup[alternative]
+
+    def is_indifferent(
+        self,
+        a: AlternativeID,
+        b: AlternativeID,
+    ) -> bool:
+        """Return True iff the voter is indifferent between a and b."""
+        return self._rank_lookup[a] == self._rank_lookup[b]
+
+    def __str__(self) -> str:
+        return f"Voter(id={self.id}, ranking={self.ranking})"
