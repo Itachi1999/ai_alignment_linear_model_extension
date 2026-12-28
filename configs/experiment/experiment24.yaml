@@ -1,0 +1,31 @@
+name: exp024_helpsteer_evaluation
+summary: Synthetic experiment with Gaussian candidate data and Normalized Mallows model preference generator. Here, we check the PO and PMC violations of the old epsilon LP and the new KT min LP model and the BTL linear model and also the weighted KT min LP model and the Borda KT min LP model.  
+
+num_trials: 5
+seed: 42
+
+data:
+  dimension: 768
+  mean: 0.0
+  std: 1.0
+
+num_elections: 9944
+num_training_elections: 7955
+num_test_elections: 1989
+data_path: "data/processed/helpsteer_modernbert/train/"
+
+optimization:
+  eta: 1e-5
+  lambda_: 1e-1
+  beta: 5e-3
+  kappa: 0.15
+  tau: 1e-4
+  solver: HIGHS
+  max_iterations: 5000
+  tolerance: 1e-6
+
+logging:
+  save_summary: true
+  save_trials: true
+  save_figures: true
+  save_tables: true

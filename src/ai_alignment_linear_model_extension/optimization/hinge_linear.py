@@ -198,7 +198,7 @@ class HingeLinearModel:
             return loss, gradient
 
 
-        if self.margin <= 0 or reg_strength <= 0 or W <= 0:
+        if self.margin <= 0 or reg_strength < 0 or W <= 0:
             raise ValueError("eta, reg_strength, and total weight must be positive.")
         initial_theta = np.zeros(self.dimension, dtype=np.float64)
 

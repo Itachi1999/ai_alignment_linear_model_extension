@@ -140,7 +140,7 @@ class AllModelsComparisonMallows(BaseExperiment):
             blt_model = BTLLinearModel(
                 election=training_election,
                 marginal_matrix=training_marginal_matrix,
-                kappa=self._cfg.optimization.kappa,
+                kappa=0
             )
             btl_linear_result = blt_model.fit(max_iter=self._cfg.optimization.max_iterations)
         timers.append(timer.result)
@@ -152,7 +152,7 @@ class AllModelsComparisonMallows(BaseExperiment):
                 marginal_matrix=training_marginal_matrix,
                 margin=self._cfg.optimization.eta,
                 tau=self._cfg.optimization.tau,
-                kappa=self._cfg.optimization.kappa
+                kappa=0
             )
             hinge_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
         timers.append(timer.result)

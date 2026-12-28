@@ -115,3 +115,64 @@ class RealElectionGenerator(ElectionGenerator):
             alternatives=alternatives,
             voters=voters,
         )
+
+
+class RealDataWeakElectionGenerator(ElectionGenerator):
+    """
+    Generates an election from a preprocessed HelpSteer JSON file,
+    supporting weak preference rankings.
+    """
+    def __init__(self) -> None:
+        pass
+
+    def generate(self, json_path: Path) -> Election:
+
+        with json_path.open("r", encoding="utf-8") as file:
+            data = json.load(file)
+
+        alternative_vectors = data["alternative_feature_vectors"]
+
+        alternative_ids = list(alternative_vectors.keys())
+
+        X = np.asarray(
+            [
+                alternative_vectors[alternative_id]
+                for alternative_id in alternative_ids
+            ],
+            dtype=np.float64,
+        )
+
+        # Automatically determine the feature dimension.
+        if X.ndim != 2 or X.shape[0] == 0 or X.shape[1] == 0:
+            raise ValueError("Invalid alternative feature matrix.")
+
+        dimension = X.shape[1]
+
+        # Generate alternatives.
+        alternatives = tuple(
+            Alternative(
+                id=alternative_id,
+                dimension=dimension,
+                features=X[i],
+            )
+            for i, alternative_id in enumerate(alternative_ids)
+        )
+
+        # Generate voters with weak preferences.
+        voters = tuple(
+            Voter(
+                id=i,
+                ranking=tuple(
+                    tuple(tier)
+                    if isinstance(tier, (list, tuple))
+                    else tier
+                    for tier in ranking
+                ),
+            )
+            for i, ranking in enumerate(data["preference_matrix"])
+        )
+
+        return Election(
+            alternatives=alternatives,
+            voters=voters,
+        )

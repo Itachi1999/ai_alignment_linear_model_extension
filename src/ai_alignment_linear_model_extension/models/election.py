@@ -236,12 +236,10 @@ class Election:
         valid_ids = set(alternative_ids)
 
         for voter in self.voters:
-
             if voter.num_alternatives != self.num_alternatives:
                 raise ValueError(
                     f"Voter {voter.id} has an invalid number of alternatives."
                 )
-
             if voter.alternative_ids != valid_ids:
                 raise ValueError(
                     f"Voter {voter.id} does not rank every alternative exactly once."
@@ -268,7 +266,6 @@ class Election:
         )
 
     # Properties
-
     @property
     def num_alternatives(self) -> int:
         return len(self.alternatives)
@@ -282,13 +279,11 @@ class Election:
         return self.alternatives[0].dimension
 
     # Convenience methods
-
     def get_alternative(
         self,
         alternative_id: int | str,
     ) -> Alternative:
         """Return the alternative with the given ID."""
-
         return self._alternative_lookup[alternative_id]
 
     def get_voter(
@@ -296,12 +291,10 @@ class Election:
         voter_id: int | str,
     ) -> Voter:
         """Return the voter with the given ID."""
-
         return self._voter_lookup[voter_id]
 
     def feature_matrix(self) -> np.ndarray:
         """Returns an (m × d) feature matrix."""
-
         return np.vstack(
             [
                 alternative.features
@@ -321,7 +314,6 @@ class Election:
         ]
 
     def __str__(self) -> str:
-
         return (
             f"Election("
             f"num_voters={self.num_voters}, "

@@ -759,3 +759,106 @@ class HelpSteerPreprocessor:
             statistics,
         )
 
+
+
+
+
+
+# class HelpSteerJsonFilePreprocessor:
+#     """
+#     Preprocesses an individual HelpSteer JSON file containing
+#     alternatives and weak preference rankings.
+#     """
+
+#     def __init__(
+#         self,
+#         json_file_path: str | Path,
+#         model: SentenceTransformer | None = None,
+#     ) -> None:
+
+#         self._json_file_path = Path(json_file_path)
+#         self.model = model
+
+#         with self._json_file_path.open(
+#             "r",
+#             encoding="utf-8",
+#         ) as file:
+
+#             self.instance = json.load(file)
+
+#     def generate_json_dict(self) -> dict:
+
+#         num_alternatives = self.instance["num_alternatives"]
+#         num_voters = self.instance["num_voters"]
+
+#         title = self.instance["title"]
+
+#         alternative_description_dict = self.instance["alternatives"]
+
+#         # Preserve weak preferences by converting lists
+#         # representing tied alternatives into tuples.
+#         preference_matrix = tuple(
+#             tuple(
+#                 tuple(tier)
+#                 if isinstance(tier, (list, tuple))
+#                 else tier
+#                 for tier in ranking
+#             )
+#             for ranking in self.instance["preference_matrix"]
+#         )
+
+#         # Generate new embeddings if a model is supplied.
+#         if self.model is not None:
+
+#             alternative_feature_vectors = {}
+
+#             for alt_uuid, description in (
+#                 alternative_description_dict.items()
+#             ):
+
+#                 token_count = len(
+#                     self.model.tokenizer(
+#                         description,
+#                         truncation=False,
+#                         add_special_tokens=True,
+#                     )["input_ids"]
+#                 )
+
+#                 if token_count > self.model.max_seq_length:
+#                     raise ValueError(
+#                         f"Alternative {alt_uuid} exceeds "
+#                         "the model's maximum sequence length."
+#                     )
+
+#                 feature_vector = self.model.encode(
+#                     description,
+#                     normalize_embeddings=True,
+#                 )
+
+#                 alternative_feature_vectors[alt_uuid] = (
+#                     feature_vector.tolist()
+#                 )
+
+#         # Otherwise, reuse the existing embeddings.
+#         else:
+
+#             alternative_feature_vectors = self.instance[
+#                 "alternative_feature_vectors"
+#             ]
+
+#         return {
+#             "num_alternatives": num_alternatives,
+#             "num_voters": num_voters,
+#             "title": title,
+#             "alternatives": alternative_description_dict,
+#             "criteria": self.instance["criteria"],
+#             "criteria_scores": self.instance["criteria_scores"],
+#             "preference_matrix": preference_matrix,
+#             "number_of_unique_rankings": (
+#                 self.instance["number_of_unique_rankings"]
+#             ),
+#             "alternative_feature_vectors": (
+#                 alternative_feature_vectors
+#             ),
+#         }
+
