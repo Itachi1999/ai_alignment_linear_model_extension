@@ -139,26 +139,26 @@ class Habermas100QuestionsLP(BaseExperiment):
         training_combined_dag = self.combine_dags(self._training_dag_list)
         logging.info(f"Graph and Election Generation Time: {timer.result.elapsed_time:.6f} seconds")
 
-        # with Timer("LP3 Loss Solve") as timer:
-        #     lp3_loss_model = LP3TrainableLossModel(
-        #         graph=training_combined_dag,
-        #         alternatives=self.training_alternatives,
-        #         dimension=self._cfg.data.dimension,
-        #         eta=self._cfg.optimization.eta,
-        #         beta=self._beta,
-        #         lambda_=self._lambda_,
-        #         kappa=self._kappa,
-        #         tau=self._tau,
-        #     )
-        #     new_lp_result = lp3_loss_model.fit(max_iter= self._cfg.optimization.max_iterations)
-        # timers.append(timer.result)
-        # logging.info(f"LP3 Loss Fitting Time: {timer.result.elapsed_time:.6f} seconds and Convergence: {new_lp_result.converged}, Iterations: {new_lp_result.iterations}, Final Loss: {new_lp_result.objective:.8f}")
+        with Timer("LP3 Loss Solve") as timer:
+            lp3_loss_model = LP3TrainableLossModel(
+                graph=training_combined_dag,
+                alternatives=self.training_alternatives,
+                dimension=self._cfg.data.dimension,
+                eta=self._cfg.optimization.eta,
+                beta=self._beta,
+                lambda_=self._lambda_,
+                kappa=self._kappa,
+                tau=self._tau,
+            )
+            new_lp_result = lp3_loss_model.fit(max_iter= self._cfg.optimization.max_iterations)
+        timers.append(timer.result)
+        logging.info(f"LP3 Loss Fitting Time: {timer.result.elapsed_time:.6f} seconds and Convergence: {new_lp_result.converged}, Iterations: {new_lp_result.iterations}, Final Loss: {new_lp_result.objective:.8f}")
 
         with Timer("BTL Model Fitting") as timer:
             blt_model = BTLPartialLinearModel(
                 elections=self._training_election_list,
                 marginal_matrices=self._training_marginal_matrix_list,
-                kappa=self._kappa
+                kappa=0
             )
             btl_linear_result = blt_model.fit(max_iter=self._cfg.optimization.max_iterations)
         timers.append(timer.result)
@@ -169,6 +169,8 @@ class Habermas100QuestionsLP(BaseExperiment):
                 elections=self._training_election_list,
                 marginal_matrices=self._training_marginal_matrix_list,
                 margin = self._cfg.optimization.eta,
+                kappa = 0,
+                tau = self._tau,
             )
             hinge_linear_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
         timers.append(timer.result)
@@ -186,14 +188,14 @@ class Habermas100QuestionsLP(BaseExperiment):
         #     )
         # timers.append(timer.result)
         
-        # with Timer("New Train LP Loss Evaluation") as timer:
-        #     new_training_evaluation = self._loss_evaluator.evaluate(
-        #         alternatives=self.training_alternatives,
-        #         graph=training_combined_dag,
-        #         result=new_lp_result,
-        #         testing=False,
-        #     )
-        # timers.append(timer.result)
+        with Timer("New Train LP Loss Evaluation") as timer:
+            new_training_evaluation = self._loss_evaluator.evaluate(
+                alternatives=self.training_alternatives,
+                graph=training_combined_dag,
+                result=new_lp_result,
+                testing=False,
+            )
+        timers.append(timer.result)
 
         with Timer("BTL Train Evaluation") as timer:
             btl_training_evaluation = self._btl_evaluator.evaluate(
@@ -217,7 +219,7 @@ class Habermas100QuestionsLP(BaseExperiment):
             # lp_result=lp_result,
             evaluation_result={
                 # ModelType.EPSILON_LP: old_training_evaluation,
-                # ModelType.LP3_LOSS: new_training_evaluation,
+                ModelType.LP3_LOSS: new_training_evaluation,
                 ModelType.BTL_LINEAR: btl_training_evaluation,
                 ModelType.LINEAR_HINGE: hinge_training_evaluation,
             },
@@ -267,14 +269,14 @@ class Habermas100QuestionsLP(BaseExperiment):
         #     )
         # timers.append(timer.result)
         
-        # with Timer("New Test LP Loss Evaluation") as timer:
-        #     new_testing_evaluation = self._loss_evaluator.evaluate(
-        #         alternatives=self.testing_alternatives,
-        #         graph=testing_combined_dag,
-        #         result=new_lp_result,
-        #         testing=True,
-        #     )
-        # timers.append(timer.result)
+        with Timer("New Test LP Loss Evaluation") as timer:
+            new_testing_evaluation = self._loss_evaluator.evaluate(
+                alternatives=self.testing_alternatives,
+                graph=testing_combined_dag,
+                result=new_lp_result,
+                testing=True,
+            )
+        timers.append(timer.result)
         
         with Timer("BTL Test Evaluation") as timer:
             btl_testing_evaluation = self._btl_evaluator.evaluate(
@@ -300,7 +302,7 @@ class Habermas100QuestionsLP(BaseExperiment):
             # lp_result=lp_result,
             evaluation_result={
                 # ModelType.EPSILON_LP: old_testing_evaluation,
-                # ModelType.LP3_LOSS: new_testing_evaluation,
+                ModelType.LP3_LOSS: new_testing_evaluation,
                 ModelType.BTL_LINEAR: btl_testing_evaluation,
                 ModelType.LINEAR_HINGE: hinge_testing_evaluation,
             },

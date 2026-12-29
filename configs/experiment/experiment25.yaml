@@ -1,0 +1,58 @@
+name: exp025_helpsteer_hyperparameter_tuning
+summary: Hyperparameter tuning experiment for the Habermas100QuestionsLP model.
+
+num_trials: 3
+seed: 42
+
+data:
+  dimension: 768
+  mean: 0.0
+  std: 1.0
+
+num_elections: 9944
+num_training_elections: 7955
+num_test_elections: 1989
+data_path: "data/processed/helpsteer_modernbert/train/"
+
+optimization:
+  eta: 1e-5
+  lambda_: 
+    grid:
+      - 1e-3
+      - 1e-2
+      - 1e-1
+      - 0
+      # - 1.0
+      # - 10
+      # - 12
+      # - 15
+      # - 17
+      # - 20
+  beta: 
+    grid:
+      - 5e-5
+      - 5e-4
+      - 5e-3
+      - 5e-2
+      # - 5e-1
+      # - 5.0
+      # - 10
+      # - 25
+  kappa: 
+    grid:
+      - 1e-2
+      - 1e-1
+      - 0
+      - 1
+  tau: 
+    grid:
+      - 1e-4
+  solver: HIGHS
+  max_iterations: 5000
+  tolerance: 1e-6
+
+logging:
+  save_summary: true
+  save_trials: true
+  save_figures: true
+  save_tables: true
