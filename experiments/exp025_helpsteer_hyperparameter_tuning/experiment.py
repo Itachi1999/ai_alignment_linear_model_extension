@@ -149,6 +149,7 @@ class Habermas100QuestionsLP(BaseExperiment):
         timers.append(timer.result)
 
         training_combined_dag = self.combine_dags(self._training_dag_list)
+        logging.info(f"Time for training graph and election: {timer.result.elapsed_time:.6f} seconds")
         
         # with Timer("LP2 Solve") as timer:
         #     old_lp_result = self._old_lp_solver.solve(
@@ -197,7 +198,7 @@ class Habermas100QuestionsLP(BaseExperiment):
                 elections=self._training_election_list,
                 marginal_matrices=self._training_marginal_matrix_list,
                 margin = self._cfg.optimization.eta,
-                tau = self._cfg.optimization.tau,
+                tau = self._tau,
                 kappa = 0,
             )
             hinge_linear_result = hinge_model.fit(max_iter=self._cfg.optimization.max_iterations)
