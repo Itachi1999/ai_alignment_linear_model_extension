@@ -1,6 +1,6 @@
 defaults:
   - _self_
-  - experiment: experiment25
+  - experiment: experiment24
   # - data: gaussian
   # - optimization: lp
     # - logging: default
